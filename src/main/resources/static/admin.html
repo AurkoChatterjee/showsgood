@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><title>Admin - showsgood</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/app.css"><script src="js/app.js"></script></head>
+<body>
+<header id="nav"></header>
+<main class="wrap">
+  <h1 style="font-size:2.2rem;margin:40px 0 0">Admin</h1>
+  <section class="stats" id="stats"></section>
+
+  <div class="two">
+    <div class="glass"><h2>Top events by revenue</h2><div class="tablewrap" id="top"></div></div>
+    <div class="glass"><h2>Events</h2><div class="tablewrap" id="events"></div></div>
+  </div>
+
+  <div class="two">
+    <form class="glass" id="eventForm">
+      <h2>Add an event</h2>
+      <div class="row2">
+        <div class="field"><label for="e_title">Title</label><input id="e_title" required></div>
+        <div class="field"><label for="e_type">Type</label><select id="e_type"><option>MOVIE</option><option>CONCERT</option></select></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label for="e_genre">Genre</label><input id="e_genre"></div>
+        <div class="field"><label for="e_lang">Language</label><input id="e_lang"></div>
+        <div class="field"><label for="e_mins">Minutes</label><input id="e_mins" type="number" min="1"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label for="e_cert">Certificate</label><input id="e_cert"></div>
+        <div class="field"><label for="e_artist">Artist (concerts)</label><input id="e_artist"></div>
+        <div class="field"><label for="e_rating">Rating (0 to 10)</label><input id="e_rating" type="number" step="0.1" min="0" max="10"></div>
+      </div>
+      <div class="field"><label for="e_img">Poster image URL (optional)</label><input id="e_img" type="url"></div>
+      <div class="field"><label for="e_desc">Description</label><textarea id="e_desc" rows="3"></textarea></div>
+      <button class="btn" type="submit">Add event</button>
+    </form>
+
+    <form class="glass" id="showForm">
+      <h2>Add a showtime</h2>
+      <div class="field"><label for="s_event">Event</label><select id="s_event" required></select></div>
+      <div class="row2">
+        <div class="field"><label for="s_venue">Venue</label><input id="s_venue" required></div>
+        <div class="field"><label for="s_city">City</label><input id="s_city" required></div>
+      </div>
+      <div class="field"><label for="s_time">Starts at</label><input id="s_time" type="datetime-local" required></div>
+      <div class="row3">
+        <div class="field"><label for="s_price">Price per seat</label><input id="s_price" type="number" min="1" required></div>
+        <div class="field"><label for="s_rows">Rows (A to Z)</label><input id="s_rows" type="number" min="1" max="26" value="8" required></div>
+        <div class="field"><label for="s_cols">Seats per row</label><input id="s_cols" type="number" min="1" max="40" value="12" required></div>
+      </div>
+      <button class="btn" type="submit">Add showtime</button>
+    </form>
+  </div>
+
+  <section class="glass" style="margin-bottom:50px">
+    <h2>All bookings</h2>
+    <div class="tablewrap" id="bookings"></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script>
+SG.nav('admin'); SG.footer();
+const me = SG.user();
+if (!me || me.role !== 'ADMIN') location.href = 'login.html?next=admin.html';
+const $ = id => document.getElementById(id);
+const val = id => $(id).value.trim();
+
+async function loadStats() {
+  const s = await SG.api('/admin/stats');
+  $('stats').innerHTML = [
+    [SG.money(s.revenue), 'Revenue'], [s.confirmed, 'Confirmed bookings'], [s.cancelled, 'Cancelled'],
+    [s.users, 'Users'], [s.events, 'Events'], [s.upcomingShows, 'Upcoming shows']
+  ].map(([n, l]) => '<div class="glass stat"><strong>' + n + '</strong><span>' + l + '</span></div>').join('');
+  $('top').innerHTML = s.topEvents.length
+    ? '<table><tr><th>Event</th><th>Tickets</th><th>Revenue</th></tr>' + s.topEvents.map(t =>
+        '<tr><td>' + SG.esc(t.title) + '</td><td>' + t.tickets + '</td><td>' + SG.money(t.revenue) + '</td></tr>').join('') + '</table>'
+    : '<p class="mute">No confirmed bookings yet.</p>';
+}
+
+async function loadEvents() {
+  const list = await SG.api('/events');
+  $('s_event').innerHTML = list.map(e => '<option value="' + e.id + '">' + SG.esc(e.title) + '</option>').join('');
+  $('events').innerHTML = '<table><tr><th>Title</th><th>Type</th><th></th></tr>' + list.map(e =>
+    '<tr><td>' + SG.esc(e.title) + '</td><td>' + e.type.toLowerCase() + '</td><td><button class="btn danger small" data-del="' + e.id + '">Remove</button></td></tr>').join('') + '</table>';
+}
+
+async function loadBookings() {
+  const list = await SG.api('/admin/bookings');
+  $('bookings').innerHTML = list.length
+    ? '<table><tr><th>Code</th><th>Customer</th><th>Event</th><th>Show</th><th>Seats</th><th>Amount</th><th>Status</th></tr>' + list.map(b =>
+        '<tr><td><code>' + b.code + '</code></td><td>' + SG.esc(b.userName) + '</td><td>' + SG.esc(b.eventTitle) + '</td><td>' +
+        SG.date(b.startTime) + ', ' + SG.time(b.startTime) + '<br><span class="mute">' + SG.esc(b.venue) + ', ' + SG.esc(b.city) + '</span></td><td>' +
+        SG.esc(b.seats) + '</td><td>' + SG.money(b.amount) + '</td><td><span class="badge ' + b.status + '">' + b.status.toLowerCase() + '</span></td></tr>').join('') + '</table>'
+    : '<p class="mute">No bookings yet.</p>';
+}
+
+const refresh = () => Promise.all([loadStats(), loadEvents(), loadBookings()]).catch(e => SG.toast(e.message, true));
+
+$('eventForm').onsubmit = async ev => {
+  ev.preventDefault();
+  try {
+    await SG.api('/admin/events', 'POST', {
+      title: val('e_title'), type: $('e_type').value, genre: val('e_genre'), language: val('e_lang'),
+      durationMins: val('e_mins') ? Number(val('e_mins')) : null, certificate: val('e_cert'), artist: val('e_artist'),
+      rating: val('e_rating') ? Number(val('e_rating')) : null, imageUrl: val('e_img'), description: val('e_desc')
+    });
+    $('eventForm').reset(); SG.toast('Event added'); refresh();
+  } catch (err) { SG.toast(err.message, true); }
+};
+
+$('showForm').onsubmit = async ev => {
+  ev.preventDefault();
+  try {
+    await SG.api('/admin/shows', 'POST', {
+      eventId: Number($('s_event').value), venue: val('s_venue'), city: val('s_city'), startTime: $('s_time').value,
+      price: Number(val('s_price')), seatRows: Number(val('s_rows')), seatsPerRow: Number(val('s_cols'))
+    });
+    SG.toast('Showtime added'); refresh();
+  } catch (err) { SG.toast(err.message, true); }
+};
+
+$('events').onclick = async e => {
+  const id = e.target.dataset.del;
+  if (!id || !confirm('Remove this event from the catalog? Existing bookings are kept.')) return;
+  try { await SG.api('/admin/events/' + id, 'DELETE'); SG.toast('Event removed'); refresh(); }
+  catch (err) { SG.toast(err.message, true); }
+};
+
+refresh();
+</script>
+</body></html>

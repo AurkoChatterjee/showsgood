@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><title>Choose seats - showsgood</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/app.css"><script src="js/app.js"></script></head>
+<body>
+<header id="nav"></header>
+<main class="wrap">
+  <div class="seat-layout">
+    <section>
+      <h1 id="title" style="font-size:2rem"></h1>
+      <p class="mute" id="sub" style="margin:6px 0 28px"></p>
+      <div class="stage"></div>
+      <p class="stage-label" id="stageLabel"></p>
+      <div class="map" id="map"></div>
+      <div class="legend"><span><i></i>Available</span><span><i class="s"></i>Your pick</span><span><i class="t"></i>Taken</span></div>
+    </section>
+    <aside class="ticket" id="summary"></aside>
+  </div>
+</main>
+<footer id="foot"></footer>
+<script>
+SG.nav(); SG.footer();
+const showId = new URLSearchParams(location.search).get('show');
+const MAX = 8;
+let show, taken = new Set(), picked = new Set();
+
+async function load() {
+  try {
+    const d = await SG.api('/shows/' + showId);
+    show = d.show; taken = new Set(d.bookedSeats);
+    picked = new Set([...picked].filter(s => !taken.has(s)));
+    document.title = 'Seats for ' + show.eventTitle + ' - showsgood';
+    document.getElementById('title').innerHTML = '<a href="event.html?id=' + show.eventId + '">' + SG.esc(show.eventTitle) + '</a>';
+    document.getElementById('sub').textContent = SG.date(show.startTime) + ', ' + SG.time(show.startTime) + ' at ' + show.venue + ', ' + show.city;
+    document.getElementById('stageLabel').textContent = show.eventType === 'MOVIE' ? 'Screen this way' : 'Stage this way';
+    drawMap(); drawSummary();
+  } catch (err) { document.getElementById('map').innerHTML = '<p class="empty">' + SG.esc(err.message) + '</p>'; }
+}
+
+function drawMap() {
+  let html = '';
+  for (let r = 0; r < show.seatRows; r++) {
+    const L = String.fromCharCode(65 + r);
+    html += '<div class="seat-row"><span class="row-label">' + L + '</span>';
+    for (let n = 1; n <= show.seatsPerRow; n++) {
+      const label = L + n, isTaken = taken.has(label);
+      html += '<button class="seat ' + (picked.has(label) ? 'sel' : '') + '" data-seat="' + label + '" ' +
+              (isTaken ? 'disabled' : '') + ' aria-label="Seat ' + label + (isTaken ? ', taken' : '') + '">' + n + '</button>';
+    }
+    html += '</div>';
+  }
+  document.getElementById('map').innerHTML = html;
+}
+
+document.getElementById('map').onclick = e => {
+  const b = e.target.closest('.seat');
+  if (!b || b.disabled) return;
+  const s = b.dataset.seat;
+  if (picked.has(s)) picked.delete(s);
+  else if (picked.size >= MAX) return SG.toast('You can pick up to ' + MAX + ' seats', true);
+  else picked.add(s);
+  b.classList.toggle('sel');
+  drawSummary();
+};
+
+function drawSummary() {
+  const seats = [...picked].sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0) || parseInt(a.slice(1)) - parseInt(b.slice(1)));
+  document.getElementById('summary').innerHTML = `
+    <div class="top">
+      <h3>${SG.esc(show.eventTitle)}</h3>
+      <div class="mute">${SG.esc(show.venue)}</div>
+      <dl>
+        <dt>Date</dt><dd>${SG.date(show.startTime)}</dd>
+        <dt>Time</dt><dd>${SG.time(show.startTime)}</dd>
+        <dt>Seats</dt><dd>${seats.length ? seats.join(', ') : 'None yet'}</dd>
+        <dt>Price</dt><dd>${SG.money(show.price)} each</dd>
+      </dl>
+    </div>
+    <div class="tear"></div>
+    <div class="bottom">
+      <div class="total"><span class="mute">Total</span><strong>${SG.money(seats.length * show.price)}</strong></div>
+      <button class="btn" style="width:100%" id="pay" ${seats.length ? '' : 'disabled'}>${seats.length ? 'Pay and confirm' : 'Pick your seats'}</button>
+      <p class="mute" style="font-size:12.5px;margin:10px 0 0">Payment is simulated. No money is charged.</p>
+    </div>`;
+  const pay = document.getElementById('pay');
+  if (pay) pay.onclick = confirmBooking;
+}
+
+async function confirmBooking() {
+  if (!SG.token()) { location.href = 'login.html?next=' + encodeURIComponent('seats.html' + location.search); return; }
+  const btn = document.getElementById('pay'); btn.disabled = true;
+  try {
+    const b = await SG.api('/bookings', 'POST', { showId: Number(showId), seats: [...picked] });
+    document.getElementById('summary').innerHTML = `
+      <div class="top">
+        <span class="badge CONFIRMED">Booked</span>
+        <h3 style="margin-top:10px">${SG.esc(b.eventTitle)}</h3>
+        <div class="code">${b.code}</div>
+        <dl><dt>Seats</dt><dd>${SG.esc(b.seats)}</dd><dt>When</dt><dd>${SG.date(b.startTime)}, ${SG.time(b.startTime)}</dd><dt>Paid</dt><dd>${SG.money(b.amount)}</dd></dl>
+      </div>
+      <div class="tear"></div>
+      <div class="bottom"><a class="btn" style="width:100%" href="bookings.html">View my tickets</a></div>`;
+    picked.clear(); taken = new Set([...taken, ...b.seats.split(', ')]); drawMap();
+  } catch (err) { SG.toast(err.message, true); load(); }
+}
+load();
+</script>
+</body></html>

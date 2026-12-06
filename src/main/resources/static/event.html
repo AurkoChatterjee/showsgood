@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><title>showsgood</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/app.css"><script src="js/app.js"></script></head>
+<body>
+<header id="nav"></header>
+<main class="wrap">
+  <section class="detail" id="detail"></section>
+  <section style="padding-bottom:50px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
+      <h2>Showtimes</h2>
+      <select id="city" aria-label="City" style="max-width:200px"></select>
+    </div>
+    <div id="shows"></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script>
+SG.nav(); SG.footer();
+const id = new URLSearchParams(location.search).get('id');
+const cityEl = document.getElementById('city');
+
+async function loadEvent() {
+  try {
+    const e = await SG.api('/events/' + id);
+    document.title = e.title + ' - showsgood';
+    const facts = [e.genre, e.language, e.certificate, e.durationMins ? e.durationMins + ' min' : null, e.rating ? '\u2605 ' + e.rating : null]
+      .filter(Boolean).map(f => '<span class="fact">' + SG.esc(f) + '</span>').join('');
+    document.getElementById('detail').innerHTML = `
+      <div class="poster" style="${SG.posterStyle(e)}"></div>
+      <div>
+        <p class="mute" style="margin:0 0 6px">${e.type === 'MOVIE' ? 'Movie' : 'Live concert'}</p>
+        <h1>${SG.esc(e.title)}</h1>
+        ${e.artist ? '<p class="mute" style="margin:8px 0 0">by ' + SG.esc(e.artist) + '</p>' : ''}
+        <div class="facts">${facts}</div>
+        <p style="max-width:60ch">${SG.esc(e.description || '')}</p>
+      </div>`;
+  } catch (err) { document.getElementById('detail').innerHTML = '<p class="empty">' + SG.esc(err.message) + '</p>'; }
+}
+
+async function loadShows() {
+  const list = await SG.api('/events/' + id + '/shows' + (cityEl.value ? '?city=' + encodeURIComponent(cityEl.value) : ''));
+  if (!list.length) {
+    document.getElementById('shows').innerHTML = '<p class="mute">No upcoming shows' + (cityEl.value ? ' in ' + SG.esc(cityEl.value) : '') + '. Pick another city.</p>';
+    return;
+  }
+  const byDay = {};
+  list.forEach(s => (byDay[s.startTime.slice(0, 10)] ||= []).push(s));
+  document.getElementById('shows').innerHTML = Object.values(byDay).map(day => `
+    <div class="day">${SG.date(day[0].startTime)}</div>
+    <div class="slots">${day.map(s => `
+      <a class="slot ${s.seatsLeft < 15 ? 'low' : ''}" href="seats.html?show=${s.id}">
+        <b>${SG.time(s.startTime)}</b>
+        <span>${SG.esc(s.venue)}, ${SG.esc(s.city)}</span>
+        <em>${SG.money(s.price)} per seat, ${s.seatsLeft} left</em>
+      </a>`).join('')}</div>`).join('');
+}
+
+loadEvent();
+SG.citySelect(cityEl, 'All cities').then(loadShows);
+cityEl.addEventListener('change', loadShows);
+</script>
+</body></html>

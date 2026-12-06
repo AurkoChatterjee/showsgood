@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><title>showsgood - movies and concerts near you</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/app.css"><script src="js/app.js"></script></head>
+<body>
+<header id="nav"></header>
+<main class="wrap">
+  <section class="hero">
+    <h1>Pick a show.<br>Pick your seat.</h1>
+    <p>Movies and live concerts in your city, with a seat map you can actually choose from.</p>
+    <div class="finder">
+      <input id="q" type="search" placeholder="Search a title, artist or genre" aria-label="Search">
+      <select id="city" aria-label="City"></select>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab" data-type="">All</button>
+      <button class="tab" data-type="MOVIE">Movies</button>
+      <button class="tab" data-type="CONCERT">Concerts</button>
+    </div>
+  </section>
+  <section class="grid" id="grid"></section>
+</main>
+<footer id="foot"></footer>
+<script>
+SG.footer();
+let type = new URLSearchParams(location.search).get('type') || '';
+const qEl = document.getElementById('q'), cityEl = document.getElementById('city'), grid = document.getElementById('grid');
+
+function paintTabs() {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.type === type));
+  SG.nav(type === 'MOVIE' ? 'movies' : type === 'CONCERT' ? 'concerts' : '');
+}
+
+async function load() {
+  const qs = new URLSearchParams();
+  if (type) qs.set('type', type);
+  if (cityEl.value) qs.set('city', cityEl.value);
+  if (qEl.value.trim()) qs.set('q', qEl.value.trim());
+  try {
+    const list = await SG.api('/events?' + qs);
+    grid.innerHTML = list.length ? list.map(e => `
+      <a class="card" href="event.html?id=${e.id}">
+        <div class="poster" style="${SG.posterStyle(e)}">
+          <span class="tag">${e.type === 'MOVIE' ? 'Movie' : 'Concert'}</span>
+          <h3>${SG.esc(e.title)}</h3>
+        </div>
+        <div class="meta"><span>${SG.esc(e.type === 'CONCERT' ? e.artist : e.genre)}</span><span class="rate">\u2605 ${e.rating ?? '-'}</span></div>
+      </a>`).join('') : '<p class="empty">Nothing matches that search. Try another city or clear the search box.</p>';
+  } catch (err) { SG.toast(err.message, true); }
+}
+
+document.getElementById('tabs').onclick = e => {
+  if (!e.target.dataset || e.target.dataset.type === undefined) return;
+  type = e.target.dataset.type;
+  history.replaceState(null, '', type ? '?type=' + type : 'index.html');
+  paintTabs(); load();
+};
+let timer; qEl.oninput = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
+cityEl.onchange = load;
+paintTabs();
+SG.citySelect(cityEl, 'All cities').then(load);
+</script>
+</body></html>

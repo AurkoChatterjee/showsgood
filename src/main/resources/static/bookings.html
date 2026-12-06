@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><title>My tickets - showsgood</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/app.css"><script src="js/app.js"></script></head>
+<body>
+<header id="nav"></header>
+<main class="wrap">
+  <h1 style="font-size:2.2rem;margin:40px 0 24px">My tickets</h1>
+  <section class="tickets" id="list"></section>
+</main>
+<footer id="foot"></footer>
+<script>
+SG.nav('tickets'); SG.footer();
+if (!SG.token()) location.href = 'login.html?next=bookings.html';
+
+async function load() {
+  try {
+    const list = await SG.api('/bookings/my');
+    document.getElementById('list').innerHTML = list.length ? list.map(b => {
+      const upcoming = b.status === 'CONFIRMED' && new Date(b.startTime) > new Date();
+      return `<article class="ticket ${b.status === 'CANCELLED' ? 'cancelled' : ''}">
+        <div class="top">
+          <span class="badge ${b.status}">${b.status === 'CONFIRMED' ? 'Confirmed' : 'Cancelled'}</span>
+          <h3 style="margin-top:10px">${SG.esc(b.eventTitle)}</h3>
+          <div class="code">${b.code}</div>
+          <dl>
+            <dt>When</dt><dd>${SG.date(b.startTime)}, ${SG.time(b.startTime)}</dd>
+            <dt>Where</dt><dd>${SG.esc(b.venue)}, ${SG.esc(b.city)}</dd>
+            <dt>Seats</dt><dd>${SG.esc(b.seats)}</dd>
+          </dl>
+        </div>
+        <div class="tear"></div>
+        <div class="bottom">
+          <div class="total"><span class="mute">${b.status === 'CANCELLED' ? 'Amount' : 'Paid'}</span><strong>${SG.money(b.amount)}</strong></div>
+          ${upcoming ? '<button class="btn danger small" data-cancel="' + b.id + '">Cancel booking</button>' : ''}
+        </div>
+      </article>`;
+    }).join('') : '<p class="empty">No tickets yet. <a href="index.html" style="color:var(--lav)">Find a show</a> and pick your seats.</p>';
+  } catch (err) { SG.toast(err.message, true); }
+}
+
+document.getElementById('list').onclick = async e => {
+  const id = e.target.dataset.cancel;
+  if (!id || !confirm('Cancel this booking? Your seats will be released.')) return;
+  try { await SG.api('/bookings/' + id + '/cancel', 'POST'); SG.toast('Booking cancelled'); load(); }
+  catch (err) { SG.toast(err.message, true); }
+};
+load();
+</script>
+</body></html>
